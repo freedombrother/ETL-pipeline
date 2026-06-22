@@ -1,0 +1,17 @@
+# 数据工程师实操项目 - 配置文件
+# 所有可变项应通过此文件配置，不要写死在核心逻辑中
+
+# 数据源配置 (原始数据源)
+source_url: "https://data.open-power-system-data.org/time_series/2020-10-06/time_series_60min_singleindex.csv"
+
+# 备用镜像 (如原始链接访问慢时可切换，取消注释并填入有效链接)
+# mirror_url: ""
+
+# 时间范围配置 (默认处理1个月数据)
+start_date: "2020-01-01"
+end_date: "2020-01-31"
+
+# 目标数据库配置
+database:
+  path: "power_data.db"
+  table_name: "power_time_series"
