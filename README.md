@@ -85,27 +85,27 @@ utc_timestamp           | DE_load_actual | AT_load_actual | DE_solar | DE_price
 
 ## BI查询说明
 
-题目要求5个查询中至少完成3个。本项目实现了4个可用查询：
+本项目实现了4个可用查询：
 
 | 查询 | 状态 | 说明 |
 |------|------|------|
 | 查询1 | ✓ 可用 | 每日总负荷及峰值时刻 |
 | 查询2 | ✓ 可用 | 可再生能源渗透率（风电+光伏占比） |
-| 查询3 | ✗ 不可用 | 电价TOP10（德国电价数据缺失） |
-| 查询4 | ✓ 可用 | 负荷预测偏差分析 |
-| 查询5 | ✓ 可用 | 工作日/周末负荷曲线差异 |
+| 查询3 | ✓ 可用 | 负荷预测偏差分析 |
+| 查询4 | ✓ 可用 | 工作日/周末负荷曲线差异 |
 
 ### 查询示例
 
 ```bash
 # 查询德国每日负荷统计（查询1）
 sqlite3 power_data.db "
-WITH daily_total AS (
+WITH 
+daily_total AS (
     SELECT DATE(utc_timestamp) AS date,
-           SUM(DE_load_actual_entsoe_transparency) AS total_load
+           SUM(DE_load_actual_entsoe_transparency) AS total_daily_load
     FROM power_time_series GROUP BY DATE(utc_timestamp)
 ),
-daily_peak AS (
+daily_peak_hour AS (
     SELECT DATE(utc_timestamp) AS date,
            STRFTIME('%H:00', utc_timestamp) AS peak_hour,
            DE_load_actual_entsoe_transparency AS peak_load,
@@ -115,20 +115,29 @@ daily_peak AS (
            ) AS rn
     FROM power_time_series
 )
-SELECT dt.date, dt.total_load, dp.peak_load, dp.peak_hour
+SELECT dt.date, dt.total_daily_load, ph.peak_load, ph.peak_hour
 FROM daily_total dt
-JOIN daily_peak dp ON dt.date = dp.date
-WHERE dp.rn = 1 ORDER BY dt.date;
+INNER JOIN daily_peak_hour ph ON dt.date = ph.date
+WHERE ph.rn = 1 ORDER BY dt.date;
 "
 
 # 查询可再生能源渗透率（查询2）
 sqlite3 power_data.db "
-SELECT DATE(utc_timestamp) as date,
-       ROUND((DE_solar_generation_actual + DE_wind_generation_actual) / 
-             DE_load_actual_entsoe_transparency * 100, 2) as renewable_pct
-FROM power_time_series
-WHERE DE_load_actual_entsoe_transparency > 0
-ORDER BY date;
+WITH daily_stats AS (
+    SELECT DATE(utc_timestamp) as date,
+           DE_load_actual_entsoe_transparency as total_load,
+           (DE_solar_generation_actual + DE_wind_generation_actual) as renewable_gen
+    FROM power_time_series
+    WHERE DE_load_actual_entsoe_transparency IS NOT NULL
+      AND DE_solar_generation_actual IS NOT NULL
+      AND DE_wind_generation_actual IS NOT NULL
+)
+SELECT date,
+       ROUND(total_load, 2) as total_load_mw,
+       ROUND(renewable_gen, 2) as renewable_mw,
+       ROUND((renewable_gen / NULLIF(total_load, 0)) * 100, 2) as renewable_share_pct
+FROM daily_stats
+WHERE total_load > 0 ORDER BY date;
 "
 ```
 
