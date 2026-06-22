@@ -85,27 +85,50 @@ utc_timestamp           | DE_load_actual | AT_load_actual | DE_solar | DE_price
 
 ## BI查询说明
 
-题目要求5个查询中至少完成3个。本项目实现了全部5个：
+题目要求5个查询中至少完成3个。本项目实现了4个可用查询：
 
-1. **每日总负荷及峰值** - 分析用电负荷的日变化和峰值时刻
-2. **可再生能源占比** - 风电光伏占负荷比例的日变化
-3. **电价TOP10** - 最高电价时刻及对应的负荷和发电情况
-4. **预测偏差分析** - 负荷预测与实际值的偏差评估
-5. **工作日/周末差异** - 不同时段的负荷曲线特征
+| 查询 | 状态 | 说明 |
+|------|------|------|
+| 查询1 | ✓ 可用 | 每日总负荷及峰值时刻 |
+| 查询2 | ✓ 可用 | 可再生能源渗透率（风电+光伏占比） |
+| 查询3 | ✗ 不可用 | 电价TOP10（德国电价数据缺失） |
+| 查询4 | ✓ 可用 | 负荷预测偏差分析 |
+| 查询5 | ✓ 可用 | 工作日/周末负荷曲线差异 |
 
 ### 查询示例
 
 ```bash
-# 查询德国电价TOP10
+# 查询德国每日负荷统计（查询1）
 sqlite3 power_data.db "
-SELECT 
-    utc_timestamp,
-    DE_price_day_ahead as price,
-    DE_load_actual_entsoe_transparency as load
+WITH daily_total AS (
+    SELECT DATE(utc_timestamp) AS date,
+           SUM(DE_load_actual_entsoe_transparency) AS total_load
+    FROM power_time_series GROUP BY DATE(utc_timestamp)
+),
+daily_peak AS (
+    SELECT DATE(utc_timestamp) AS date,
+           STRFTIME('%H:00', utc_timestamp) AS peak_hour,
+           DE_load_actual_entsoe_transparency AS peak_load,
+           ROW_NUMBER() OVER (
+               PARTITION BY DATE(utc_timestamp)
+               ORDER BY DE_load_actual_entsoe_transparency DESC
+           ) AS rn
+    FROM power_time_series
+)
+SELECT dt.date, dt.total_load, dp.peak_load, dp.peak_hour
+FROM daily_total dt
+JOIN daily_peak dp ON dt.date = dp.date
+WHERE dp.rn = 1 ORDER BY dt.date;
+"
+
+# 查询可再生能源渗透率（查询2）
+sqlite3 power_data.db "
+SELECT DATE(utc_timestamp) as date,
+       ROUND((DE_solar_generation_actual + DE_wind_generation_actual) / 
+             DE_load_actual_entsoe_transparency * 100, 2) as renewable_pct
 FROM power_time_series
-WHERE DE_price_day_ahead IS NOT NULL
-ORDER BY DE_price_day_ahead DESC
-LIMIT 10;
+WHERE DE_load_actual_entsoe_transparency > 0
+ORDER BY date;
 "
 ```
 
