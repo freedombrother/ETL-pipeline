@@ -14,14 +14,11 @@ python etl.py
 # 3. 执行数据质量验证
 python validate.py
 
-# 4. 查看数据样例
-sqlite3 power_data.db "SELECT * FROM power_time_series LIMIT 5;"
-
-# 5. 查看表结构
+# 4. 查看表结构
 sqlite3 power_data.db "PRAGMA table_info(power_time_series);"
 
-# 6. 执行BI查询 (需将 {COUNTRY} 替换为具体国家代码)
-sqlite3 power_data.db "SELECT * FROM power_time_series WHERE DE_load_actual_entsoe_transparency IS NOT NULL LIMIT 10;"
+# 5. 执行BI查询
+sqlite3 power_data.db < queries/bi_queries.sql
 ```
 
 ## 项目结构
@@ -99,17 +96,6 @@ utc_timestamp           | DE_load_actual | AT_load_actual | DE_solar | DE_price
 ### 查询示例
 
 ```bash
-# 查询德国每日负荷统计
-sqlite3 power_data.db "
-SELECT 
-    DATE(utc_timestamp) as date,
-    SUM(DE_load_actual_entsoe_transparency) as total_load,
-    MAX(DE_load_actual_entsoe_transparency) as peak_load
-FROM power_time_series
-GROUP BY date
-ORDER BY date;
-"
-
 # 查询德国电价TOP10
 sqlite3 power_data.db "
 SELECT 
